@@ -1,0 +1,13 @@
+*.zip
+*.md
+.claude
+design
+test
+cahaya.css
+design-tokens.css
+components.json
+package*.json
+postcss.config.mjs
+tsconfig.json
+vite.config.ts
+private

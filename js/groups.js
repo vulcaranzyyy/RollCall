@@ -1,10 +1,10 @@
 // Jadwal, Kelompok: makes the kelompok of a quarter. Asks who are kakak adik, keeps them together, and lets a pengurus move anybody.
 import { api } from './api.js';
-import { dayKey, GROUPS } from './schedule.js';
-import { groupOn, makeGroups, quartersFrom } from './maker.js';
+import { dayKey, GROUPS, groupOn } from './schedule.js';
+import { makeGroups, quartersFrom } from './maker.js';
 import { sameName } from './people.js';
 import { errorText, esc, firstName, quarterName, shortName } from './text.js';
-import { avatar, closeSheet, head, openSheet, toast } from './ui.js';
+import { avatar, closeSheet, head, openSheet, personRow, toast } from './ui.js';
 import { icon } from './art.js';
 import { change, data, letterBadge, partChips, pickRow, reload, twoButtons } from './book.js';
 import { bar, byLevel, pickTile } from './special.js';
@@ -46,8 +46,7 @@ export function groupsPage() {
 const familyOf = (kid) => (kid.family ? data().kids.filter((other) => other.family === kid.family) : [kid]);
 function onePage(letter) {
   const members = shownGroups()[letter === '-' ? '' : letter];
-  const tile = (kid) => `<button type="button" class="tile" data-do="${isEditable() ? 'move' : 'kid'}" data-id="${esc(kid.id)}" data-key="member-${esc(kid.id)}" aria-label="${esc(kid.display_name)}${isPic(kid) ? ', PIC' : ''}">
-    <span class="face-wrap">${avatar(kid)}</span><b>${esc(shortName(kid, data().kids))}</b>${isPic(kid) ? '<small>PIC</small>' : familyOf(kid).length > 1 ? '<small>Kakak adik</small>' : ''}</button>`;
+  const tile = (kid) => personRow(kid, `data-do="${isEditable() ? 'move' : 'kid'}" data-key="member-${esc(kid.id)}"`, { note: isPic(kid) ? 'PIC' : familyOf(kid).length > 1 ? 'Kakak adik' : '' });
   return `${head(letter === '-' ? 'Belum ada kelompok' : `Kelompok ${letter}`, 'Tekan namanya untuk pindah')}<div class="pad">${byLevel(members, tile)}</div>${bar(`${members.length} anak`, 'group', 'Kembali')}`;
 }
 
@@ -60,35 +59,38 @@ function moveSheet(id) {
     ${letters('move-to', letter, `data-id="${esc(id)}"`)}${letter && !isPic(kid) ? `<button type="button" class="big quiet" data-do="make-pic" data-id="${esc(id)}">Jadikan PIC</button>` : ''}`);
 }
 const membersNow = () => Object.fromEntries(Object.entries(shownGroups()).flatMap(([letter, kids]) => (letter ? kids.map((kid) => [kid.id, letter]) : [])));
-/** Changes the draft, or saves a quarter that was already saved. */
-async function apply(members, pics) {
+/** Changes the draft, or saves a quarter that was already saved: then only the change goes out. */
+async function apply(moves, pics, pic) {
   closeSheet();
-  if (draft()) { change({ draft: { ...draft(), members, pics } }); return; }
-  const { from, to } = savedTerm();
-  const { terms } = await api('save_groups', { body: body({ quarter: { from, to }, members, pics }) });
+  if (draft()) { change({ draft: { ...draft(), members: { ...membersNow(), ...moves }, pics } }); return; }
+  const { terms } = await api('move_in_term', { body: { from: savedTerm().from, members: memberList(moves), ...(pic ? { pic } : {}) } });
   change({ terms });
 }
-const body = ({ quarter, members, pics }) => ({ from: quarter.from, to: quarter.to, pics, members: Object.entries(members).map(([participant_id, group_code]) => ({ participant_id, group_code })) });
+const memberList = (members) => Object.entries(members).map(([participant_id, group_code]) => ({ participant_id, group_code }));
+const body = ({ quarter, members, pics, isNew }) => ({ from: quarter.from, to: quarter.to, pics, members: memberList(members), is_new: isNew });
 async function moveTo({ id, group }) {
   const family = familyOf(kidById(id)).map((kid) => kid.id);
-  await apply({ ...membersNow(), ...Object.fromEntries(family.map((one) => [one, group])) }, (draft() || savedTerm()).pics.filter((pic) => !family.includes(pic)));
+  await apply(Object.fromEntries(family.map((one) => [one, group])), (draft() || savedTerm()).pics.filter((pic) => !family.includes(pic)));
   toast(`${family.map((one) => firstName(kidById(one).display_name)).join(', ')} ke kelompok ${group}`);
 }
 async function makePic(id) {
   if (!kidById(id).username) { toast(errorText({ code: 'no_account' }), { error: true }); return; }
   const members = membersNow();
-  await apply(members, [...(draft() || savedTerm()).pics.filter((pic) => members[pic] !== members[id]), id]);
+  // With their letter: a child added after this quarter was saved is not in it yet.
+  await apply({ [id]: members[id] }, [...(draft() || savedTerm()).pics.filter((pic) => members[pic] !== members[id]), id], id);
   toast(`${firstName(kidById(id).display_name)} PIC kelompok ${members[id]}`);
 }
 
 // --- making them, one question at a time ---
 
 let making = { quarter: null, keep: false, chosen: [] };
+/** Not the running quarter once everybody has a kelompok: "Acak semua" would change today's kelompok at once. */
+const quarterChoices = () => quartersFrom(dayKey()).filter((quarter) => quarter.from > dayKey() || !data().kids.some((kid) => kid.group_code));
 function askQuarter() {
-  const quarters = quartersFrom(dayKey());
+  const quarters = quarterChoices();
   openSheet('Kelompok baru', `<h2>Untuk kapan?</h2><div class="slots">${quarters.map((quarter, i) => `<button type="button" class="slot choice" data-do="groups-when" data-id="${i}"><span><strong>${quarterName(quarter)}</strong>${quarter.to.slice(0, 4)}</span></button>`).join('')}</div>`);
 }
-const lastName = (kid) => sameName(kid.display_name).split(' ').slice(1).at(-1) || '';
+const lastName = (kid) => sameName(kid.display_name).split(' ').slice(1).pop() || '';
 /** Children with the same last name, while at least one of them was never asked about. */
 function namesakes() {
   const byName = new Map();
@@ -140,7 +142,7 @@ function divide() {
   const kids = data().kids.map((kid) => ({ ...kid, group_code: groupOn(data().terms, kid)(quarter.from) }));
   const { groups, pics } = makeGroups({ kids, letters: GROUPS, staff: data().staff, keep, seed: Date.now() });
   const members = Object.fromEntries(Object.entries(groups).flatMap(([letter, ids]) => ids.map((id) => [id, letter])));
-  change({ part: 'groups', letter: '', draft: { kind: 'groups', quarter, members, pics: Object.values(pics).filter(Boolean) } });
+  change({ part: 'groups', letter: '', draft: { kind: 'groups', quarter, isNew: !data().terms.some((term) => term.from === quarter.from), members, pics: Object.values(pics).filter(Boolean) } });
 }
 async function saveDraft(button) {
   button.disabled = true;
@@ -149,6 +151,7 @@ async function saveDraft(button) {
     await api('save_groups', { body: body(draft()) });
   } catch (error) {
     button.disabled = false;
+    if (error.code === 'changed_elsewhere') { change({ draft: null, letter: '', term: quarter.from }); await reload(); }
     throw error;
   }
   change({ draft: null, letter: '', term: quarter.from > dayKey() ? quarter.from : '' });
@@ -165,7 +168,7 @@ export function siblingPage(searchBox, notFound) {
   const kid = kidById(data().sibling);
   const picked = new Set(familyOf(kid).filter((other) => other !== kid).map((other) => other.id));
   const order = data().siblingOrder.map(kidById).filter(Boolean);
-  return `${head(`Kakak adik ${esc(firstName(kid.display_name))}`, 'Tekan namanya')}<div class="pad">${searchBox}<div class="grid">${order.map(pickTile('sibling', order, picked)).join('')}</div>${notFound}</div>${bar(`${picked.size} anak`, 'siblings-done', 'Selesai')}`;
+  return `${head(`Kakak adik ${esc(firstName(kid.display_name))}`, 'Tekan namanya')}<div class="pad">${searchBox}<div class="people">${order.map(pickTile('sibling', picked)).join('')}</div>${notFound}</div>${bar(`${picked.size} anak`, 'siblings-done', 'Selesai')}`;
 }
 function openSiblings(id) {
   const family = familyOf(kidById(id));
@@ -186,7 +189,7 @@ export const groupActions = {
   'move-to': moveTo,
   'make-pic': ({ id }) => makePic(id),
   'make-groups': askQuarter,
-  'groups-when': ({ id }) => { making = { quarter: quartersFrom(dayKey())[id], keep: false, chosen: [] }; askFamily(); },
+  'groups-when': ({ id }) => { making = { quarter: quarterChoices()[id], keep: false, chosen: [] }; askFamily(); },
   'toggle-family': ({ id }) => {
     making = { ...making, chosen: making.chosen.includes(id) ? making.chosen.filter((one) => one !== id) : [...making.chosen, id] };
     askFamily();

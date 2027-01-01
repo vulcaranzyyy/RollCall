@@ -1,6 +1,6 @@
 // Crops a picked photo to a small square so it fits in the profile field.
 const SIDE = 256;
-const MAX_FILE = 8 * 1024 * 1024;
+const MAX_FILE = 40 * 1024 * 1024;
 const MAX_LENGTH = 120000;
 const invalid = () => Object.assign(new Error('photo_invalid'), { code: 'photo_invalid' });
 

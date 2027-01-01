@@ -1,5 +1,5 @@
 // What a child's QR says: who it is and when it was drawn. No name or password is in it.
-// ponytail: unsigned, so it proves nothing by itself; the real server must sign it (API-CHANGES.md, 9).
+// This unsigned code is for the sample only. The real server signs its codes (server/safety.js).
 const PREFIX = 'MISDINAR1';
 const FRESH_MS = 2 * 60 * 1000;
 

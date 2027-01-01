@@ -5,7 +5,7 @@ import { makeRota, quartersFrom } from './maker.js';
 import { clock, errorText, esc, quarterName, shortDate, weekdayName } from './text.js';
 import { closeSheet, head, openSheet, toast } from './ui.js';
 import { icon } from './art.js';
-import { change, data, isBetween, letterBadge, partChips, plainSlots, twoButtons } from './book.js';
+import { change, data, isBetween, letterBadge, partChips, plainSlots, reload, twoButtons } from './book.js';
 import { specialList } from './special.js';
 import { dutyAfterGroupChange } from './guard.js';
 
@@ -47,16 +47,17 @@ function makeDraft(quarter) {
   const before = data().overrides;
   const rota = makeRota({ slots: plainSlots(before), letters: GROUPS, months, seed: Date.now() });
   const filled = new Set(plainSlots(before).filter((slot) => slot.group).map((slot) => slot.key));
-  change({ draft: { kind: 'rota', quarter, overrides: Object.fromEntries(rota.filter((slot) => slot.group && !filled.has(slot.key)).map((slot) => [slot.key, slot.group])) } });
+  change({ draft: { kind: 'rota', quarter, before, overrides: Object.fromEntries(rota.filter((slot) => slot.group && !filled.has(slot.key)).map((slot) => [slot.key, slot.group])) } });
 }
 async function saveDraft(button) {
   button.disabled = true;
-  const { overrides, quarter } = draft();
-  const assignments = Object.entries(overrides).map(([key, group_code]) => { const [day, mass_session] = key.split('|'); return { day, mass_session, group_code }; });
+  const { overrides, quarter, before } = draft();
+  const assignments = Object.entries(overrides).map(([key, group_code]) => { const [day, mass_session] = key.split('|'); return { day, mass_session, group_code, before: before[key] || '' }; });
   try {
     await api('save_mass_group_assignments', { body: { assignments } });
   } catch (error) {
     button.disabled = false;
+    if (error.code === 'changed_elsewhere') { change({ draft: null }); await reload(); }
     throw error;
   }
   change({ overrides: { ...data().overrides, ...overrides }, draft: null });

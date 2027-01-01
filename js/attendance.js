@@ -22,4 +22,4 @@ export const isOverdue = (record, limits = LIMITS) =>
 // A star is never taken away and there is no streak to break: a sick week must not cost a child anything.
 export const GOALS = [[3, 'Misdinar Semangat'], [6, 'Misdinar Rajin'], [12, 'Misdinar Setia'], [24, 'Misdinar Teladan'], [48, 'Misdinar Andalan']];
 export const nextGoal = (points) => GOALS.find(([goal]) => goal > points) || null;
-export const titleOf = (points) => GOALS.filter(([goal]) => goal <= points).at(-1)?.[1] || '';
+export const titleOf = (points) => GOALS.filter(([goal]) => goal <= points).pop()?.[1] || '';

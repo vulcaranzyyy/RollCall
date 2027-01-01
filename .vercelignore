@@ -11,3 +11,7 @@ postcss.config.mjs
 tsconfig.json
 vite.config.ts
 private
+server
+wrangler.jsonc
+.wrangler
+.dev.vars*

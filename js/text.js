@@ -1,10 +1,19 @@
 // Every word the app shows. Keep it short enough for an 8 year old.
 const ERRORS = {
-  invalid_credentials: 'Nama atau sandi salah.',
-  incorrect_password: 'Sandi salah. Coba lagi.',
+  invalid_credentials: 'Nama atau sandi salah. Tulis nama lengkap.',
+  incorrect_password: 'Sandi lama salah.',
+  too_many_tries: 'Terlalu sering. Coba lagi nanti.',
+  has_account: 'Nama ini sudah punya akun.',
+  not_accepted: 'Tunggu pengurus terima akunmu.',
+  too_many_requests: 'Permintaan penuh. Hubungi pengurus.',
+  setup_code_wrong: 'Link ini salah.',
+  setup_done: 'Sudah ada pengurus. Masuk saja.',
+  own_account: 'Ini akunmu. Ganti sandi di Saya.',
+  already_done: 'Sudah absen di Misa ini.',
+  wrong_mass: 'Misa ini bukan hari ini.',
   username_taken: 'Nama sudah dipakai.',
   invalid_username: 'Nama terlalu pendek.',
-  invalid_password: 'Sandi minimal 8 huruf.',
+  invalid_password: 'Sandi minimal 6 huruf atau angka.',
   invalid_display_name: 'Isi nama dulu.',
   already_punched_in: 'Anak ini belum pulang dari Misa lain.',
   no_open_punch: 'Anak ini sudah pulang.',
@@ -23,13 +32,15 @@ const ERRORS = {
   scan_self: 'Kamu diabsen pengurus, ya.',
   scan_closed: 'Belum waktunya absen.',
   qr_no_child: 'Anak ini belum terdaftar.',
-  name_not_unique: 'Tulis nama lengkap.',
+  name_not_unique: 'Nama kurang lengkap.',
   no_account: 'Anak ini belum buat akun.',
   no_group: 'Pilih kelompok dulu.',
   mass_incomplete: 'Isi jam dan gerejanya dulu.',
   mass_past: 'Tanggal sudah lewat.',
   mass_exists: 'Misa ini sudah ada.',
   mass_in_use: 'Sudah ada yang hadir. Tidak bisa dihapus.',
+  mass_replaced: 'Misa biasa hari ini sudah ada absennya.',
+  changed_elsewhere: 'Baru diubah pengurus lain. Cek lagi.',
   storage_full: 'Memori HP penuh. Belum tersimpan.',
   staff_exists: 'Nama ini sudah ada.',
   photo_invalid: 'Pilih foto lain.',
@@ -63,7 +74,7 @@ export function shortName(person, everybody) {
 }
 export const initials = (name) => {
   const parts = String(name || '?').trim().split(/\s+/);
-  return (parts.length > 1 ? parts[0][0] + parts.at(-1)[0] : parts[0].slice(0, 2)).toUpperCase();
+  return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase();
 };
 
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
@@ -71,5 +82,7 @@ export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
 ));
 
 /** "Kevin A" becomes "kevin_a", so a child can type their name the way they know it. */
+/** A login name as people say it. */
+export const plainLogin = (username) => String(username || '').replace(/_/g, ' ');
 export const toUsername = (value) => String(value || '').trim().toLowerCase()
   .normalize('NFD').replace(/[^a-z0-9_\s]/g, '').replace(/\s+/g, '_').slice(0, 32);

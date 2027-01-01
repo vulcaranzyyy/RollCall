@@ -1,10 +1,9 @@
 // The PIC's extra page: their own group. They see who comes, scan the QR and say thank you; the rest is for coordinators.
-import { api } from './api.js';
+import { api, isNoAnswer } from './api.js';
 import { isPractice, sessionStart } from './schedule.js';
-import { clock, clockOf, errorText, esc, firstName, shortDate, shortName, weekdayName } from './text.js';
+import { clock, clockOf, errorText, esc, firstName, shortDate, weekdayName } from './text.js';
 import { icon } from './art.js';
-import { avatar, closeSheet, head, hideToast, openSheet, toast } from './ui.js';
-import { readQr } from './qr.js';
+import { avatar, closeSheet, head, hideToast, openSheet, personRow, toast } from './ui.js';
 import { openScanner } from './scan.js';
 
 export const PIC_TAB = ['team', 'people', 'Teman'];
@@ -26,16 +25,12 @@ export async function loadPic() {
 const dayText = (day) => `${weekdayName(day)} ${shortDate(day)}`;
 const placeOf = ({ mass_session, name, time, site }) => (isPractice(mass_session) ? `Latihan ${clock(time)}` : `${name ? `${name} ` : ''}${clock(time)} ${site}`);
 
-function tile(kid) {
-  const { members } = team;
-  return `<button type="button" class="tile${kid.is_here ? ' in' : ''}" data-do="friend" data-id="${esc(kid.id)}" data-key="friend-${esc(kid.id)}" aria-label="${esc(kid.display_name)}, ${kid.count ? `tugas ${kid.count} kali` : 'belum pernah tugas'}${kid.is_here ? ', hadir hari ini' : ''}">
-    <span class="face-wrap">${avatar(kid)}${kid.is_here ? `<span class="badge">${icon('check')}</span>` : ''}</span><b>${esc(shortName(kid, members))}</b>${kid.is_here ? '<small>Hadir</small>' : kid.count ? `<small>${kid.count} kali</small>` : ''}</button>`;
-}
+const tile = (kid) => personRow(kid, `data-do="friend" data-key="friend-${esc(kid.id)}"`, { kind: kid.is_here ? 'in' : '', note: kid.count ? `Tugas ${kid.count} kali` : '', state: kid.is_here ? 'Hadir' : '', tick: kid.is_here || undefined });
 
 function todayPart() {
   const { members, scan } = team;
   return `<button type="button" class="big scan" data-do="team-scan" data-key="team-scan">${icon('qr')}Scan QR</button>
-    ${scan ? `<h2>${members.filter((kid) => kid.is_here && scan.expected.includes(kid.id)).length} dari ${scan.expected.length} hadir</h2>` : ''}<div class="grid">${members.map(tile).join('')}</div>`;
+    ${scan ? `<h2>${members.filter((kid) => kid.is_here && scan.expected.includes(kid.id)).length} dari ${scan.expected.length} hadir</h2>` : ''}<div class="people">${members.map(tile).join('')}</div>`;
 }
 
 function pastPart() {
@@ -84,22 +79,24 @@ async function thank(id) {
 
 /** The server decides which Mass this is and whether the child may be marked. */
 async function markScanned(code, render) {
-  const person = team.members.find((kid) => kid.id === readQr(code).id);
   try {
-    const { is_new } = await api('scan_member', { body: { code } });
+    const { is_new, record } = await api('scan_member', { body: { code } });
     await loadPic();
     render();
-    return { ok: true, person, message: is_new ? 'Hadir' : 'Sudah hadir' };
+    return { ok: true, person: team.members.find((kid) => kid.id === record.participant_id), message: is_new ? 'Hadir' : 'Sudah hadir' };
   } catch (error) {
-    // With a name the camera tries the same code again: only useful when the internet was gone.
-    return { ok: false, person: error.code === 'network_error' ? person : null, message: errorText(error) };
+    return { ok: false, again: isNoAnswer(error), message: errorText(error) };
   }
 }
 
+let isOpening = false;
 async function scanTeam(render) {
+  if (isOpening) return;
+  isOpening = true;
   hideToast();
-  await loadPic(); // the page may be older than the Mass
+  await loadPic().finally(() => { isOpening = false; }); // the page may be older than the Mass
   render();
+  if (document.querySelector('dialog[open]')) return;
   const { scan, failed } = team;
   if (failed) { toast(errorText({ code: 'network_error' }), { error: true }); return; }
   if (scan) { openScanner(placeOf(scan), (code) => markScanned(code, render), 'Minta pengurus absen, ya.'); return; }

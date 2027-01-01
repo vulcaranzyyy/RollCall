@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupOn, makeDuty, makeGroups, makeRota, quarterOf, quartersFrom, standIn, weekendOf } from '../js/maker.js';
-import { GROUPS, upcomingRota, slotKey } from '../js/schedule.js';
+import { makeDuty, makeGroups, makeRota, quarterOf, quartersFrom, standIn, weekendOf } from '../js/maker.js';
+import { groupOn, GROUPS, upcomingRota, slotKey } from '../js/schedule.js';
 
 const LEVELS = ['senior', '', 'pmb', 'pmb'];
 const kids = Array.from({ length: 230 }, (_, i) => ({ id: `k${i}`, level: LEVELS[i % 4], joined: 2022 + (i % 4), role: i < 14 ? 'pic' : 'participant', group_code: '', family: i >= 40 && i < 120 ? `f${Math.floor(i / 2)}` : i >= 120 && i < 123 ? 'trio' : '' }));

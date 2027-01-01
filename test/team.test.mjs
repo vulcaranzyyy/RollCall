@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupHistory, scanNow } from '../js/team.js';
+import { absentees, groupHistory, scanNow } from '../js/team.js';
 import { useSpecials } from '../js/schedule.js';
 
 const at = (text) => Date.parse(`${text}:00+07:00`);
@@ -34,4 +34,14 @@ test('history lists who was expected and who came, and leaves out what was never
   assert.deepEqual(history.map(({ day, name, here }) => [day, name, here]), [['2027-01-03', '', ['a']], ['2027-01-02', 'Latihan', []]]);
   assert.deepEqual(history[0].expected, ['a', 'b', 'c']);
   assert.equal(groupHistory({ members, attendance, now, since: '2027-01-04' }).length, 0);
+});
+
+test('who did not come: of those who said yes, else of the kelompok', () => {
+  const session = { id: 'sun_0800_yakobus', time: '08:00', site: 'St Yakobus' };
+  const away = (more) => absentees({ day: '2027-01-03', session, kids: members, present: new Set(['a']), ...more }).map((kid) => kid.id).join('');
+  assert.equal(away({}), 'bc');
+  assert.equal(away({ planned: ['a', 'b'] }), 'b');
+  assert.equal(away({ present: new Set() }), '', 'nobody was marked, so nothing is known');
+  assert.equal(away({ since: '2027-04-01' }), '', 'the kelompok of that time are not known any more');
+  assert.equal(away({ since: '2027-04-01', planned: ['c'] }), 'c');
 });

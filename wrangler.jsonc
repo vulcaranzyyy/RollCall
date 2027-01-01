@@ -1,0 +1,15 @@
+{
+  // The real server. Try it here: npx wrangler@4.177.0 dev   Put it online: see README.md
+  "name": "misdinar-rafael",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "node server/build.mjs" },
+  "assets": { "directory": "./server/public", "run_worker_first": ["/functions/*"] },
+  "ratelimits": [{ "name": "DOOR", "namespace_id": "8101", "simple": { "limit": 150, "period": 60 } }],
+  "durable_objects": { "bindings": [{ "name": "PARISH", "class_name": "Parish" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Parish"] }],
+  // Only our own error lines: requests carry ids of children.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

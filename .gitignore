@@ -8,3 +8,6 @@ dist/
 .qoder-sites/
 .qoder-sites.json
 private/
+server/public/
+.wrangler/
+.dev.vars*

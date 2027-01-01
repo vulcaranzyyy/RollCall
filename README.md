@@ -6,13 +6,53 @@
 python3 -m http.server 8831 --bind 127.0.0.1
 ```
 
-Open http://127.0.0.1:8831 . On this computer the app uses sample data saved in the browser. Child: `misdi`, PIC of a group: `pic`, coordinator: `admin`, password `123456` (also `siti` and `pengurus`, password `contoh123`). These are sample logins only: never create them on the real server. The sample also runs on `*.github.io` and `*.vercel.app`: there, every phone keeps its own data and nothing is shared. Everywhere else the app calls `/functions/v1/app`.
+Open http://127.0.0.1:8831 . On this computer the app uses sample data saved in the browser. Child: `misdi`, PIC of a group: `pic`, coordinator: `admin`, password `123456` (also `siti` and `pengurus`, password `contoh123`). These are sample logins only: never create them on the real server. The sample also runs on `*.github.io` and `*.vercel.app`: there, every phone keeps its own data and nothing is shared. Everywhere else the app calls `/functions/v1/app`, the real server.
 
-QR check-in: the child opens the QR tab, the coordinator taps Scan QR under Absen. The camera needs HTTPS or localhost. `js/vendor/` holds jsQR 1.4.0 (Apache-2.0, reads) and qrcode-generator 2.0.4 (MIT, draws), both unchanged.
+QR check-in: the child opens the QR tab, the pengurus or PIC taps Scan QR. The camera needs HTTPS or localhost. `js/vendor/` holds jsQR 1.4.0 (Apache-2.0, reads) and qrcode-generator 2.0.4 (MIT, draws), both unchanged.
 
-Tests: `node --test test/*.mjs`
+Tests: `node --test test/*.mjs`. Design sources: `design/reference-map.md`.
 
-Before going live, read `API-CHANGES.md`. Design sources: `design/reference-map.md`.
+## The real server
+
+`server/` is the shared one: a Cloudflare Worker with one Durable Object that holds all data in SQLite. Every phone sees a change within seconds. The rules are in `js/actions*.js`; the sample in the browser runs the same files, so what works there works here.
+
+| File | What it does |
+|---|---|
+| `server/worker.js` | The door: who may knock, how large, how often. The live connection |
+| `server/parish.js` | One request: who is asking, may they, run the rule, store it, tell the other phones |
+| `server/safety.js` | Passwords (scrypt), sign-ins, signed QR codes, the brake on guessing |
+| `server/store.js` | Memory to SQLite and back |
+| `server/build.mjs` | Copies the app to `server/public/`, without the sample and its logins |
+
+Try it on this computer (Node 22 or later). `.dev.vars` is never committed:
+
+```sh
+echo "SETUP_CODE=$(openssl rand -base64 24 | tr '+/' '-_')" > .dev.vars
+npx wrangler@4.177.0 dev --local-protocol https
+```
+
+Put it online. The free Cloudflare plan is enough for about 250 children:
+
+```sh
+npx wrangler@4.177.0 login
+npx wrangler@4.177.0 deploy
+npx wrangler@4.177.0 secret put SETUP_CODE   # a random code of 20 characters or more
+```
+
+Then open `https://<address>/#mulai=<SETUP_CODE>` once. It makes the first pengurus, who picks the password. After that:
+
+1. Anak, plus, Tempel daftar: paste the list of children, kakak adik and pengurus. With a part `Akun` (one `Name ddmmyy` per line) everybody named there gets a ready account.
+2. A new child presses Buat akun on the login page. Nothing exists yet: the pengurus see a number on Anak and press Terima or Tolak.
+3. Jadwal, Jaga, the people button: Buat akun for each other pengurus.
+
+**Lost the first account?** Set a new `SETUP_CODE` and open the new link. It replaces that account and signs it out everywhere. Always make a new code, never go back to an old one.
+
+**Good to know**
+
+- The free plan has room for 100,000 requests a day. Someone who wants to cause trouble can use those up; then the app stops until 07.00 WIB. No data is lost. Rate limiting rules in front of an own domain help against that.
+- A child's QR is good for two minutes, so a screenshot sent to a friend works that long. Whoever scans should look at the child.
+- Cloudflare keeps 30 days of history of the database (point in time recovery). Going back in time has to be done by a developer; there is no button for it.
+- Some Indonesian providers block `workers.dev`. If the app does not open on mobile data, connect an own domain.
 
 The text below describes the earlier version. Its attendance and database rules still apply; its screens, `npm` commands and sample logins do not.
 

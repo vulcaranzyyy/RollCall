@@ -35,6 +35,8 @@ const SEASONS = [
 const FEAST_NAMES = new Set(SEASONS.flatMap((season) => season.feasts.map(([name]) => name)));
 /** On these days only the Masses that were added count: the usual ones do not run beside them. */
 export const isFeast = (name) => FEAST_NAMES.has(name);
+/** Masses that belong together: the same feast in one year. Anything else, such as Jumat Pertama, comes back, so only on the same day. */
+export const isSameFeast = (a, b) => a.name === b.name && (a.day === b.day || (isFeast(a.name) && a.day.slice(0, 4) === b.day.slice(0, 4)));
 
 export const bySlot = (a, b) => `${a.day}${a.time}${a.site}`.localeCompare(`${b.day}${b.time}${b.site}`);
 

@@ -29,13 +29,6 @@ export function quarterOf(day, ahead = 0) {
 /** The quarters worth preparing now: the one that is running, unless it is nearly over, and the next. */
 export const quartersFrom = (day) => [0, 1, 2].map((ahead) => quarterOf(day, ahead)).filter((one) => one.to >= addDays(day, 14)).slice(0, 2);
 
-/** A child's kelompok by day: a quarter that is saved but has not started yet already counts for its own days. */
-export const groupOn = (terms, kid) => (day) => {
-  const begun = (terms || []).filter((term) => term.from <= day).sort((a, b) => b.from.localeCompare(a.from));
-  const member = begun.flatMap((term) => term.members).find((one) => one.participant_id === kid.id);
-  return member ? member.group_code : kid.group_code || '';
-};
-
 // --- kelompok ---
 
 const SIZE_WEIGHT = 3;

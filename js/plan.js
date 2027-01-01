@@ -1,7 +1,7 @@
 // Adding Misa besar: one question on the screen at a time. Every step is saved, and a half-finished plan waits on the phone.
 import { api } from './api.js';
 import { dayKey, SITES } from './schedule.js';
-import { bySlot, nextSeasons } from './feasts.js';
+import { bySlot, isSameFeast, nextSeasons } from './feasts.js';
 import { clock, errorText, esc, shortDate, weekdayName } from './text.js';
 import { icon } from './art.js';
 import { closeSheet, hideToast, openSheet, toast } from './ui.js';
@@ -32,15 +32,14 @@ const savedMass = (slot) => host.masses().find((mass) => mass.name === step().na
 
 /** What was saved before wins over the suggestion. */
 function withSaved({ name, slots }) {
-  const year = slots[0]?.day.slice(0, 4);
-  const saved = host.masses().filter((mass) => mass.name === name && mass.day.slice(0, 4) === year);
+  const saved = host.masses().filter((mass) => isSameFeast(mass, { name, day: slots[0]?.day || '' }));
   const suggested = slots.map((slot) => ({ ...slot, on: !saved.length || saved.some((mass) => isSame(mass, slot)) }));
   const extra = saved.filter((mass) => !slots.some((slot) => isSame(mass, slot))).map(({ day, time, site }) => ({ day, time, site, on: true }));
   return { name, slots: [...suggested, ...extra].sort(bySlot) };
 }
 
 function show(html) {
-  openSheet('Misa besar', html);
+  openSheet('Tambah Misa', html);
   document.querySelector('#sheet :is(input, h2)')?.focus();
 }
 const question = (text, hint = '') => `<h2 tabindex="-1">${text}</h2>${hint ? `<p class="hint">${hint}</p>` : ''}`;
@@ -139,9 +138,10 @@ function back() {
 async function saveStep(button) {
   const { name, slots } = step();
   const masses = slots.filter((slot) => slot.on).map(({ day, time, site }) => ({ day, time, site }));
+  const off = slots.filter((slot) => !slot.on).map(({ day, time, site }) => ({ day, time, site }));
   button.disabled = true;
   try {
-    const { items } = await api('save_special_masses', { body: { name, days: stepDays(), masses } });
+    const { items } = await api('save_special_masses', { body: { name, days: stepDays(), masses, off } });
     host.saved(items);
   } catch (error) {
     button.disabled = false;
@@ -152,8 +152,8 @@ async function saveStep(button) {
   finish();
 }
 function finish() {
-  const names = plan.steps.map((one) => one.name);
-  const done = host.masses().filter((mass) => names.includes(mass.name) && mass.day >= dayKey());
+  const isPlanned = (mass) => plan.steps.some((one) => one.name === mass.name && one.slots.some((slot) => isSame(slot, mass)));
+  const done = host.masses().filter((mass) => isPlanned(mass) && mass.day >= dayKey());
   keep(null);
   if (!done.length) { closeSheet(); return; }
   const next = done.find((mass) => !mass.participant_ids.length);

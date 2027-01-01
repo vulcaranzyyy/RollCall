@@ -1,8 +1,8 @@
 // Run: node --test test/*.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { easterDay, nextSeasons } from '../js/feasts.js';
-import { currentSession, dayKey, expects, findSession, isFarFrom, isPractice, nextDuty, nextPractice, practiceGroups, sessionsFor, upcomingRota, slotKey, useSpecials, GROUPS } from '../js/schedule.js';
+import { easterDay, isSameFeast, nextSeasons } from '../js/feasts.js';
+import { dayKey, expects, findSession, isFarFrom, isPractice, nextDuty, nextPractice, practiceGroups, sessionsFor, upcomingRota, slotKey, useSpecials, GROUPS } from '../js/schedule.js';
 import { isDone, isMistake, isOpen, nextGoal, titleOf } from '../js/attendance.js';
 import { shortName, toUsername } from '../js/text.js';
 
@@ -58,11 +58,6 @@ test('coordinator edits win', () => {
   assert.equal(nextDuty(other, edited, now.getTime()).day, first.day);
 });
 
-test('picks the Mass that is about to start', () => {
-  assert.equal(currentSession('2027-01-03', Date.parse('2027-01-03T10:15:00+07:00')).id, 'sun_1100_yakobus');
-  assert.equal(currentSession('2027-01-03', Date.parse('2027-01-03T05:00:00+07:00')).id, 'sun_0730_p2');
-});
-
 test('day rolls over at midnight in Jakarta', () => {
   assert.equal(dayKey(at('2026-12-31T16:59:00Z')), '2026-12-31');
   assert.equal(dayKey(at('2026-12-31T17:00:00Z')), '2027-01-01');
@@ -80,16 +75,8 @@ test('names become usernames', () => {
   assert.equal(toUsername('José'), 'jose');
 });
 
-test('a coordinator who picked a church stays at that church', () => {
-  const at0705 = Date.parse('2027-01-03T07:05:00+07:00');
-  assert.equal(currentSession('2027-01-03', at0705, 'Pegangsaan Dua').id, 'sun_0730_p2');
-  const saturday = (time) => currentSession('2027-01-02', Date.parse(`2027-01-02T${time}:00+07:00`), 'Pegangsaan Dua').id;
-  assert.equal(saturday('16:45'), 'sat_1700_yakobus');
-  assert.equal(saturday('18:15'), 'sat_1830_latihan');
-});
-
 test('an odd hour is noticed', () => {
-  const mass = currentSession('2027-01-02');
+  const [mass] = sessionsFor('2027-01-02');
   assert.ok(isFarFrom('2027-01-02', mass, Date.parse('2027-01-02T09:00:00+07:00')));
   assert.ok(!isFarFrom('2027-01-02', mass, Date.parse('2027-01-02T16:30:00+07:00')));
 });
@@ -103,7 +90,6 @@ test('Saturday 18.30 is practice, weekdays have nothing', () => {
   assert.ok(!expects('2027-01-02', practice)({ group_code: 'G' }));
   assert.ok(!expects('2027-01-02', practice)({ group_code: '' }));
   assert.deepEqual(sessionsFor('2027-01-05'), []);
-  assert.equal(currentSession('2027-01-05'), null);
   assert.ok(findSession('weekday_1830_yakobus'));
 });
 
@@ -154,4 +140,26 @@ test('goals come closer and never go back', () => {
 test('children with the same first name can be told apart', () => {
   const all = ['Ani Budiarti', 'Ani Candra', 'Ani Bintang', 'Edo'].map((display_name, id) => ({ id, display_name }));
   assert.deepEqual(all.map((kid) => shortName(kid, all)), ['Ani Budiarti', 'Ani C', 'Ani Bintang', 'Edo']);
+});
+
+test('an extra Mass on a Saturday leaves practice and the usual Mass alone, a feast does not', () => {
+  const on = (name, day) => [{ id: 'big_1', name, day, time: '10:00', site: 'St Yakobus', participant_ids: [] }];
+  const ids = (day) => sessionsFor(day).map((one) => one.id);
+  const practice = nextPractice('G', Date.parse('2027-01-10T05:00:00Z'));
+  try {
+    useSpecials(on('Perkawinan', practice));
+    assert.deepEqual(ids(practice), ['big_1', 'sat_1700_yakobus', 'sat_1830_latihan']);
+    assert.equal(nextPractice('G', Date.parse('2027-01-10T05:00:00Z')), practice);
+    useSpecials(on('Sabtu Suci', '2027-03-27'));
+    assert.deepEqual(ids('2027-03-27'), ['big_1']);
+    assert.equal(practiceGroups('2027-03-27'), '');
+  } finally { useSpecials([]); }
+});
+
+test('a Mass that comes back is one row per date, a feast is one row', () => {
+  const mass = (name, day) => ({ name, day });
+  assert.ok(!isSameFeast(mass('Jumat Pertama', '2027-02-05'), mass('Jumat Pertama', '2027-03-05')));
+  assert.ok(isSameFeast(mass('Jumat Pertama', '2027-02-05'), mass('Jumat Pertama', '2027-02-05')));
+  assert.ok(isSameFeast(mass('Natal', '2027-12-24'), mass('Natal', '2027-12-25')));
+  assert.ok(!isSameFeast(mass('Natal', '2027-12-25'), mass('Natal', '2028-12-25')));
 });

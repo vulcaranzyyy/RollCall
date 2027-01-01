@@ -3,8 +3,9 @@ import { esc } from './text.js';
 import { icon } from './art.js';
 import { avatar } from './ui.js';
 
-const LOOK_EVERY_MS = 150;
+const LOOK_EVERY_MS = 100;
 const RESULT_MS = 2500;
+const SLOW_MS = 400;
 const LONGEST_SIDE = 640;
 const CAMERA_WORDS = {
   NotAllowedError: 'Izinkan kamera di pengaturan HP, lalu coba lagi.',
@@ -12,7 +13,23 @@ const CAMERA_WORDS = {
   NotReadableError: 'Kamera sedang dipakai aplikasi lain.',
 };
 
-/** onCode(text) answers { ok, person, message }. noCamera says what to do instead. */
+/** Grey, each dot the average of its 3 by 3 neighbours: takes out the noise of a camera in a dim church. */
+export function smooth({ data, width, height }) {
+  const grey = new Uint16Array(width * height);
+  for (let i = 0; i < grey.length; i += 1) grey[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 151 + data[i * 4 + 2] * 28) >> 8;
+  const out = new Uint8ClampedArray(data.length).fill(255);
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const i = y * width + x;
+      const [up, down] = [i - width, i + width];
+      const mean = (grey[up - 1] + grey[up] + grey[up + 1] + grey[i - 1] + grey[i] + grey[i + 1] + grey[down - 1] + grey[down] + grey[down + 1]) / 9;
+      out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = mean;
+    }
+  }
+  return { data: out, width, height };
+}
+
+/** onCode(text) answers { ok, person, message, again }; again means the same code may be tried once more, as after no internet. noCamera says what to do instead. */
 export function openScanner(place, onCode, noCamera = 'Tekan nama anak saja.') {
   const dialog = document.createElement('dialog');
   dialog.className = 'scanner';
@@ -29,6 +46,7 @@ export function openScanner(place, onCode, noCamera = 'Tekan nama anak saja.') {
   let stream = null;
   let lastText = '';
   let run = 0;
+  let looks = 0;
 
   const show = (html, kind = '') => { say.className = `scan-say ${kind}`; say.innerHTML = html; };
   const ready = () => show('<p>Arahkan ke QR anak</p>');
@@ -46,13 +64,27 @@ export function openScanner(place, onCode, noCamera = 'Tekan nama anak saja.') {
     tone.stop(sound.currentTime + 0.15);
   }
 
+  /** The largest square of the camera picture around the white frame. */
+  function aimed() {
+    const [w, h] = [video.videoWidth, video.videoHeight];
+    const side = Math.min(w, h);
+    const [screen, aim] = [video.getBoundingClientRect(), dialog.querySelector('.aim').getBoundingClientRect()];
+    const zoom = Math.max(screen.width / w, screen.height / h) || 1;
+    const from = (size, middle, start, length) => Math.max(0, Math.min(size - side, size / 2 + (middle - start - length / 2) / zoom - side / 2));
+    return [from(w, aim.left + aim.width / 2, screen.left, screen.width), from(h, aim.top + aim.height / 2, screen.top, screen.height), side, side];
+  }
+  /** Looks in three ways in turn: at the frame, at the frame without noise, at everything. */
   function look() {
     if (!video.videoWidth) return '';
-    const scale = Math.min(1, LONGEST_SIDE / Math.max(video.videoWidth, video.videoHeight));
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    pen.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const { data, width, height } = pen.getImageData(0, 0, canvas.width, canvas.height);
+    const way = looks % 3;
+    looks += 1;
+    const area = way < 2 ? aimed() : [0, 0, video.videoWidth, video.videoHeight];
+    const scale = Math.min(1, LONGEST_SIDE / Math.max(area[2], area[3]));
+    canvas.width = Math.round(area[2] * scale);
+    canvas.height = Math.round(area[3] * scale);
+    pen.drawImage(video, ...area, 0, 0, canvas.width, canvas.height);
+    const plain = pen.getImageData(0, 0, canvas.width, canvas.height);
+    const { data, width, height } = way === 1 ? smooth(plain) : plain;
     return window.jsQR(data, width, height)?.data || '';
   }
 
@@ -82,9 +114,9 @@ export function openScanner(place, onCode, noCamera = 'Tekan nama anak saja.') {
       const text = look();
       // The same phone held still is one scan, not many.
       if (text && text !== lastText) {
-        const { ok, person, message } = await onCode(text);
-        // A known child who could not be saved (no internet) may be tried again.
-        lastText = person && !ok ? '' : text;
+        const slow = setTimeout(() => { if (mine === run) show('<p>Sebentar</p>'); }, SLOW_MS);
+        const { ok, person, message, again } = await onCode(text).finally(() => clearTimeout(slow));
+        lastText = again ? '' : text;
         if (mine !== run) return;
         beep(ok);
         show(`${person ? avatar(person, 'xl') : `<span class="scan-mark">${icon(ok ? 'check' : 'close')}</span>`}<div>${person ? `<h1>${esc(person.display_name)}</h1>` : ''}<p>${esc(message)}</p></div>`, ok ? 'good' : 'bad');
